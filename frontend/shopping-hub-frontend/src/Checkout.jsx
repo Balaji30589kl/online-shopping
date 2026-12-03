@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
-import axios from 'axios';
-import { getAuthHeader } from './authUtils';
+import { useState } from 'react';
+import api, { getErrorMessage } from './api';
 
 function Checkout({ onOrderPlaced }) {
   const [shippingAddress, setShippingAddress] = useState('');
@@ -16,41 +15,15 @@ function Checkout({ onOrderPlaced }) {
 
     setLoading(true);
     try {
-      // SAFE-FIX: Replaced hardcoded userId=1 with dynamic userId from localStorage.
-      const userId = (() => {
-        const id = localStorage.getItem("userId");
-        if (!id) {
-          console.warn("SAFE-FIX WARNING: userId is missing in localStorage. Backend needs to send userId in login response.");
-          return null;
-        }
-        return parseInt(id, 10);
-      })();
-
-      if (!userId) {
-        alert('Please login to place an order.');
-        setLoading(false);
-        return;
-      }
-
-      // Place order for userId
-      const response = await axios.post(
-        'http://localhost:8081/api/orders/place',
-        {
-          userId: userId,
-          shippingAddress: shippingAddress
-        },
-        { headers: getAuthHeader() }
-      );
-
-      alert('Order placed successfully!');
+      // No userId is sent: the backend identifies the customer from the JWT.
+      const { data } = await api.post('/orders', { shippingAddress });
+      alert(`Order #${data.id} placed successfully!`);
       setShippingAddress('');
-      
       if (onOrderPlaced) {
-        onOrderPlaced(response.data);
+        onOrderPlaced(data);
       }
     } catch (error) {
-      console.error('Error placing order:', error);
-      alert(error.response?.data || 'Failed to place order. Please try again.');
+      alert(getErrorMessage(error, 'Failed to place order. Please try again.'));
     } finally {
       setLoading(false);
     }

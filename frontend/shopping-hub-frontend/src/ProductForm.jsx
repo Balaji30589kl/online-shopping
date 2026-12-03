@@ -1,33 +1,21 @@
-import React, { useState, useEffect } from 'react';
-import axios from 'axios';
-import { getAuthHeader } from './authUtils';
+import { useState, useEffect } from 'react';
+import api, { getErrorMessage } from './api';
 
 function ProductForm({ existingProduct, onSave, onCancel }) {
-  // SAFE-FIX: Replaced hardcoded userId=1 with dynamic userId from localStorage.
-  const userId = (() => {
-    const id = localStorage.getItem("userId");
-    if (!id) {
-      console.warn("SAFE-FIX WARNING: userId is missing in localStorage. Backend needs to send userId in login response.");
-      return null;
-    }
-    return parseInt(id, 10);
-  })();
-
   const [product, setProduct] = useState({
     name: '',
     description: '',
     price: '',
     stock: '',
     category: '',
-    imageUrl: '',
-    sellerId: userId // Dynamic sellerId from localStorage
+    imageUrl: ''
   });
 
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (existingProduct) {
-      setProduct(existingProduct);
+      setProduct({ ...existingProduct, imageUrl: existingProduct.imageUrl || '', description: existingProduct.description || '' });
     }
   }, [existingProduct]);
 
@@ -50,36 +38,34 @@ function ProductForm({ existingProduct, onSave, onCancel }) {
     e.preventDefault();
     setLoading(true);
 
-    // Validate required fields
-    if (!product.name || !product.price || !product.stock || !product.category) {
+    // Validate required fields (the backend validates again - never trust the client)
+    if (!product.name || !product.price || product.stock === '' || !product.category) {
       alert('Please fill in all required fields');
       setLoading(false);
       return;
     }
 
+    // Send only editable fields. The owner (sellerId) is decided by the server from the JWT.
+    const payload = {
+      name: product.name,
+      description: product.description,
+      price: product.price,
+      stock: product.stock,
+      category: product.category,
+      imageUrl: product.imageUrl
+    };
+
     try {
       if (product.id) {
-        // Update existing product
-        await axios.put(
-          `http://localhost:8081/api/products/${product.id}`,
-          product,
-          { headers: getAuthHeader() }
-        );
+        await api.put(`/products/${product.id}`, payload);
         alert('Product updated successfully!');
       } else {
-        // Create new product
-        await axios.post(
-          'http://localhost:8081/api/products',
-          product,
-          { headers: getAuthHeader() }
-        );
+        await api.post('/products', payload);
         alert('Product created successfully!');
       }
-      
       if (onSave) onSave();
     } catch (error) {
-      console.error('Error saving product:', error);
-      alert('Failed to save product. Please try again.');
+      alert(getErrorMessage(error, 'Failed to save product. Please try again.'));
     } finally {
       setLoading(false);
     }

@@ -1,67 +1,21 @@
-import React, { useState, useEffect } from 'react';
-import axios from 'axios';
-import { getAuthHeader } from './authUtils';
+import { useState, useEffect } from 'react';
+import api, { getErrorMessage } from './api';
+import { formatPrice, handleImageError, PLACEHOLDER_IMG } from './format';
 
 function Cart({ onCheckout }) {
   const [cartItems, setCartItems] = useState([]);
-  const [products, setProducts] = useState({});
   const [loading, setLoading] = useState(false);
   const [totalAmount, setTotalAmount] = useState(0);
 
-  // Fetch cart items and product details
+  // One request: the backend returns cart lines already joined with product details and totals.
   const fetchCart = async () => {
     setLoading(true);
     try {
-      // SAFE-FIX: Replaced hardcoded userId=1 with dynamic userId from localStorage.
-      const userId = (() => {
-        const id = localStorage.getItem("userId");
-        if (!id) {
-          console.warn("SAFE-FIX WARNING: userId is missing in localStorage. Backend needs to send userId in login response.");
-          return null;
-        }
-        return parseInt(id, 10);
-      })();
-
-      if (!userId) {
-        setLoading(false);
-        return;
-      }
-
-      // Get cart items for userId
-      const cartResponse = await axios.get(`http://localhost:8081/api/cart/user/${userId}`, {
-        headers: getAuthHeader()
-      });
-      
-      const items = cartResponse.data;
-      setCartItems(items);
-
-      // Fetch product details for each cart item
-      const productPromises = items.map(item =>
-        axios.get(`http://localhost:8081/api/products/${item.productId}`, {
-          headers: getAuthHeader()
-        })
-      );
-      
-      const productResponses = await Promise.all(productPromises);
-      const productsMap = {};
-      productResponses.forEach(res => {
-        productsMap[res.data.id] = res.data;
-      });
-      setProducts(productsMap);
-
-      // Calculate total
-      let total = 0;
-      items.forEach(item => {
-        const product = productsMap[item.productId];
-        if (product) {
-          total += Number(product.price) * Number(item.quantity);
-        }
-      });
-      setTotalAmount(total);
-
+      const { data } = await api.get('/cart');
+      setCartItems(data.items);
+      setTotalAmount(Number(data.totalAmount));
     } catch (error) {
-      console.error('Error fetching cart:', error);
-      alert('Failed to fetch cart');
+      alert(getErrorMessage(error, 'Failed to fetch cart'));
     } finally {
       setLoading(false);
     }
@@ -71,32 +25,27 @@ function Cart({ onCheckout }) {
     fetchCart();
   }, []);
 
+  const applyCart = (data) => {
+    setCartItems(data.items);
+    setTotalAmount(Number(data.totalAmount));
+  };
+
   const handleUpdateQuantity = async (cartId, newQuantity) => {
     if (newQuantity < 1) return;
-    
     try {
-      await axios.put(
-        `http://localhost:8081/api/cart/${cartId}`,
-        { quantity: newQuantity },
-        { headers: getAuthHeader() }
-      );
-      fetchCart(); // Refresh cart
+      const { data } = await api.put(`/cart/items/${cartId}`, { quantity: newQuantity });
+      applyCart(data);
     } catch (error) {
-      console.error('Error updating quantity:', error);
-      alert('Failed to update quantity');
+      alert(getErrorMessage(error, 'Failed to update quantity'));
     }
   };
 
   const handleRemoveItem = async (cartId) => {
     try {
-      await axios.delete(`http://localhost:8081/api/cart/${cartId}`, {
-        headers: getAuthHeader()
-      });
-      fetchCart(); // Refresh cart
-      alert('Item removed from cart');
+      const { data } = await api.delete(`/cart/items/${cartId}`);
+      applyCart(data);
     } catch (error) {
-      console.error('Error removing item:', error);
-      alert('Failed to remove item');
+      alert(getErrorMessage(error, 'Failed to remove item'));
     }
   };
 
@@ -176,8 +125,7 @@ function Cart({ onCheckout }) {
         {/* Cart Items */}
         <div>
           {cartItems.map(item => {
-            const product = products[item.productId];
-            if (!product) return null;
+            const product = item; // each cart line already carries name, price, imageUrl...
 
             return (
               <div
@@ -202,7 +150,7 @@ function Cart({ onCheckout }) {
               >
                 {/* Product Image */}
                 <img
-                  src={product.imageUrl || 'https://via.placeholder.com/120'}
+                  src={product.imageUrl || PLACEHOLDER_IMG}
                   alt={product.name}
                   style={{ 
                     width: '120px', 
@@ -212,7 +160,7 @@ function Cart({ onCheckout }) {
                     border: '1px solid #e9ecef',
                     flexShrink: 0
                   }}
-                  onError={(e) => { e.target.src = 'https://via.placeholder.com/120'; }}
+                  onError={handleImageError}
                 />
                 
                 {/* Product Details */}
@@ -244,7 +192,7 @@ function Cart({ onCheckout }) {
                     color: '#198754',
                     marginTop: '4px'
                   }}>
-                    ${product.price} <span style={{ fontSize: '14px', fontWeight: '400', color: '#6c757d' }}>each</span>
+                    {formatPrice(product.price)} <span style={{ fontSize: '14px', fontWeight: '400', color: '#6c757d' }}>each</span>
                   </div>
 
                   {/* Quantity Controls & Remove Button */}
@@ -348,7 +296,7 @@ function Cart({ onCheckout }) {
                       fontWeight: '700',
                       color: '#1a1a1a'
                     }}>
-                      ${(Number(product.price) * Number(item.quantity)).toFixed(2)}
+                      {formatPrice(item.subtotal)}
                     </div>
                   </div>
                 </div>
@@ -387,7 +335,7 @@ function Cart({ onCheckout }) {
                 color: '#495057'
               }}>
                 <span>Subtotal ({cartItems.length} {cartItems.length === 1 ? 'item' : 'items'})</span>
-                <span style={{ fontWeight: '600' }}>${totalAmount.toFixed(2)}</span>
+                <span style={{ fontWeight: '600' }}>{formatPrice(totalAmount)}</span>
               </div>
               
               <div style={{ 
@@ -420,7 +368,7 @@ function Cart({ onCheckout }) {
                     fontSize: '28px', 
                     fontWeight: '700',
                     color: '#198754'
-                  }}>${totalAmount.toFixed(2)}</span>
+                  }}>{formatPrice(totalAmount)}</span>
                 </div>
               </div>
             </div>

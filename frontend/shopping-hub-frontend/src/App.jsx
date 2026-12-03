@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import UserRegistration from './UserRegistration';
 import Login from './Login';
 import AdminDashboard from './AdminDashboard';
@@ -18,6 +18,16 @@ function App() {
       setRole(getUserRole());
       setCurrentView('dashboard');
     }
+
+    // Fired by the API client when the backend rejects our token (expired / invalid).
+    const onExpired = () => {
+      setUserLoggedIn(false);
+      setRole(null);
+      setCurrentView('login');
+      alert('Your session has expired. Please log in again.');
+    };
+    window.addEventListener('auth:expired', onExpired);
+    return () => window.removeEventListener('auth:expired', onExpired);
   }, []);
 
   const handleLoginSuccess = () => {
@@ -37,7 +47,7 @@ function App() {
   const renderContent = () => {
     if (!userLoggedIn) {
       if (currentView === 'register') {
-        return <UserRegistration />;
+        return <UserRegistration onRegistered={() => setCurrentView('login')} />;
       }
       return <Login onLoginSuccess={handleLoginSuccess} />;
     }

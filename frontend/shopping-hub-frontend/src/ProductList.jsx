@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import axios from 'axios';
-import { getAuthHeader } from './authUtils';
+import { useState, useEffect } from 'react';
+import api, { getErrorMessage } from './api';
+import { formatPrice, handleImageError } from './format';
 
 function ProductList() {
   const [products, setProducts] = useState([]);
@@ -13,14 +13,11 @@ function ProductList() {
   const fetchProducts = async () => {
     setLoading(true);
     try {
-      const response = await axios.get('http://localhost:8081/api/products', {
-        headers: getAuthHeader()
-      });
+      const response = await api.get('/products');
       setProducts(response.data);
       setFilteredProducts(response.data);
     } catch (error) {
-      console.error('Error fetching products:', error);
-      alert('Failed to fetch products');
+      alert(getErrorMessage(error, 'Failed to fetch products'));
     } finally {
       setLoading(false);
     }
@@ -52,34 +49,10 @@ function ProductList() {
 
   const handleAddToCart = async (product) => {
     try {
-      // SAFE-FIX: Replaced hardcoded userId=1 with dynamic userId from localStorage.
-      const userId = (() => {
-        const id = localStorage.getItem("userId");
-        if (!id) {
-          console.warn("SAFE-FIX WARNING: userId is missing in localStorage. Backend needs to send userId in login response.");
-          return null;
-        }
-        return parseInt(id, 10);
-      })();
-
-      if (!userId) {
-        alert('Please login to add items to cart.');
-        return;
-      }
-
-      await axios.post(
-        'http://localhost:8081/api/cart/add',
-        {
-          userId: userId,
-          productId: product.id,
-          quantity: 1
-        },
-        { headers: getAuthHeader() }
-      );
+      await api.post('/cart/items', { productId: product.id, quantity: 1 });
       alert(`Added "${product.name}" to cart!`);
     } catch (error) {
-      console.error('Error adding to cart:', error);
-      alert('Failed to add to cart. Please try again.');
+      alert(getErrorMessage(error, 'Failed to add to cart. Please try again.'));
     }
   };
 
@@ -205,7 +178,7 @@ function ProductList() {
                         border: '1px solid #f0f0f0',
                         filter: inStock ? 'none' : 'grayscale(100%) opacity(0.6)'
                       }}
-                      onError={(e) => { e.target.src = 'https://via.placeholder.com/280x200?text=No+Image'; }}
+                      onError={handleImageError}
                     />
                   ) : (
                     <div style={{
@@ -291,7 +264,7 @@ function ProductList() {
                     color: '#198754',
                     letterSpacing: '-0.5px'
                   }}>
-                    ${product.price}
+                    {formatPrice(product.price)}
                   </span>
                   
                   <button

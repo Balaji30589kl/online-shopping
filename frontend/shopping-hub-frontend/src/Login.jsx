@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import axios from 'axios';
+import { useState } from 'react';
+import api, { getErrorMessage } from './api';
+import { saveAuthData } from './authUtils';
 import './Login.css';
 
 function Login({ onLoginSuccess }) {
@@ -9,6 +10,7 @@ function Login({ onLoginSuccess }) {
   });
 
   const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(false);
 
   const handleChange = (e) => {
     setFormData({
@@ -19,30 +21,20 @@ function Login({ onLoginSuccess }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setLoading(true);
+    setMessage('');
     try {
-      const response = await axios.post('http://localhost:8081/api/users/login', formData);
-      
-      if (response.data.token) {
-        // Store token, username, and role in localStorage
-        localStorage.setItem('jwtToken', response.data.token);
-        localStorage.setItem('username', response.data.username);
-        localStorage.setItem('userRole', response.data.role);
-        // Save userId for API calls
-        localStorage.setItem('userId', response.data.userId);
-        
-        setMessage(`Welcome back, ${response.data.username}!`);
-        setFormData({ usernameOrEmail: '', password: '' });
-        
-        // Notify parent component of successful login
-        if (onLoginSuccess) {
-          setTimeout(() => onLoginSuccess(), 1000);
-        }
-      } else {
-        setMessage(response.data.message);
+      const { data } = await api.post('/auth/login', formData);
+      saveAuthData(data);
+      setMessage(`Welcome back, ${data.username}!`);
+      setFormData({ usernameOrEmail: '', password: '' });
+      if (onLoginSuccess) {
+        setTimeout(() => onLoginSuccess(), 600);
       }
     } catch (error) {
-      console.error('Login error:', error);
-      setMessage('Login failed. Please try again.');
+      setMessage(getErrorMessage(error, 'Login failed. Please try again.'));
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -140,6 +132,7 @@ function Login({ onLoginSuccess }) {
           
           <button 
             type="submit"
+            disabled={loading}
             style={{
               width: '100%',
               padding: '14px',
@@ -164,7 +157,7 @@ function Login({ onLoginSuccess }) {
               e.target.style.boxShadow = '0 2px 8px rgba(0, 123, 255, 0.3)';
             }}
           >
-            Login
+            {loading ? 'Signing in...' : 'Login'}
           </button>
         </form>
         

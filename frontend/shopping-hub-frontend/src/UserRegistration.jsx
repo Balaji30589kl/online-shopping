@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
-import axios from 'axios';
+import { useState } from 'react';
+import api, { getErrorMessage } from './api';
 import './UserRegistration.css';
 
-function UserRegistration() {
+function UserRegistration({ onRegistered }) {
   const [formData, setFormData] = useState({
     username: '',
     email: '',
@@ -22,13 +22,14 @@ function UserRegistration() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      const response = await axios.post('http://localhost:8081/api/users/register', formData);
-      setMessage(response.data);
-      // Clear form on successful registration
+      await api.post('/auth/register', formData);
+      setMessage('Registration successful! Redirecting to login...');
       setFormData({ username: '', email: '', password: '', role: 'USER' });
+      if (onRegistered) {
+        setTimeout(() => onRegistered(), 1200);
+      }
     } catch (error) {
-      console.error('Registration error:', error);
-      setMessage('Registration failed. Please try again.');
+      setMessage(getErrorMessage(error, 'Registration failed. Please try again.'));
     }
   };
 
@@ -128,7 +129,8 @@ function UserRegistration() {
             <input
               type="password"
               name="password"
-              placeholder="Password"
+              placeholder="Password (min 6 characters)"
+              minLength={6}
               value={formData.password}
               onChange={handleChange}
               required
@@ -184,7 +186,6 @@ function UserRegistration() {
             >
               <option value="USER">Customer</option>
               <option value="SELLER">Seller</option>
-              <option value="ADMIN">Admin</option>
             </select>
           </div>
 
@@ -227,7 +228,8 @@ function UserRegistration() {
             borderRadius: '8px',
             fontSize: '14px',
             textAlign: 'center',
-            fontWeight: '500'
+            fontWeight: '500',
+            whiteSpace: 'pre-line'
           }}>
             {message}
           </div>

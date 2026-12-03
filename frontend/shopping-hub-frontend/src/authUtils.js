@@ -1,60 +1,40 @@
-// Save authentication data
-export const saveAuthData = (token, username, role) => {
+// Authentication state lives in localStorage so a page refresh keeps the user logged in.
+// NOTE: the role stored here only decides which screen to show. Real access control is enforced
+// by the backend on every request using the signed JWT - editing localStorage gains nothing.
+
+const KEYS = ['jwtToken', 'username', 'userRole', 'userId'];
+
+export const saveAuthData = ({ token, username, role, userId }) => {
   localStorage.setItem('jwtToken', token);
   localStorage.setItem('username', username);
   localStorage.setItem('userRole', role);
+  localStorage.setItem('userId', String(userId));
 };
 
-// Get stored token
-export const getAuthToken = () => {
-  return localStorage.getItem('jwtToken');
+export const getAuthToken = () => localStorage.getItem('jwtToken');
+export const getUsername = () => localStorage.getItem('username');
+export const getUserRole = () => localStorage.getItem('userRole');
+
+/** Reads the "exp" claim from the JWT payload (base64url JSON) without verifying it. */
+const isTokenExpired = (token) => {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof payload.exp === 'number' && payload.exp * 1000 < Date.now();
+  } catch {
+    return true;
+  }
 };
 
-// Get stored username
-export const getUsername = () => {
-  return localStorage.getItem('username');
-};
-
-// Get stored user role
-export const getUserRole = () => {
-  return localStorage.getItem('userRole');
-};
-
-// Check if user is logged in
 export const isLoggedIn = () => {
   const token = getAuthToken();
-  return token !== null && token !== '';
+  if (!token) return false;
+  if (isTokenExpired(token)) {
+    logout();
+    return false;
+  }
+  return true;
 };
 
-// Check if user has specific role
-export const hasRole = (role) => {
-  return getUserRole() === role;
-};
-
-// Check if user is admin
-export const isAdmin = () => {
-  return hasRole('ADMIN');
-};
-
-// Check if user is seller
-export const isSeller = () => {
-  return hasRole('SELLER');
-};
-
-// Check if user is regular user
-export const isUser = () => {
-  return hasRole('USER');
-};
-
-// Logout user
 export const logout = () => {
-  localStorage.removeItem('jwtToken');
-  localStorage.removeItem('username');
-  localStorage.removeItem('userRole');
-};
-
-// Get authorization header for API calls
-export const getAuthHeader = () => {
-  const token = getAuthToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  KEYS.forEach((key) => localStorage.removeItem(key));
 };

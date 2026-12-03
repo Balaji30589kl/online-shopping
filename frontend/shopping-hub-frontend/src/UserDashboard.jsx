@@ -1,30 +1,17 @@
-import React, { useState } from 'react';
-import axios from 'axios';
-import { getAuthHeader, getUsername, logout } from './authUtils';
+import { useState } from 'react';
+import { getUsername, logout } from './authUtils';
+import AccountPanel from './AccountPanel';
 import ProductList from './ProductList';
 import Cart from './Cart';
 import Checkout from './Checkout';
 import OrderHistory from './OrderHistory';
 
 function UserDashboard({ onLogout }) {
-  const [message, setMessage] = useState('');
   const [activeTab, setActiveTab] = useState('browse');
   const username = getUsername();
 
-  const fetchUserData = async () => {
-    try {
-      const response = await axios.get('http://localhost:8081/api/users/profile', {
-        headers: getAuthHeader()
-      });
-      setMessage(response.data);
-    } catch {
-      setMessage('Failed to fetch user data. Please login again.');
-    }
-  };
-
   const handleLogout = () => {
     logout();
-    setMessage('You have been logged out.');
     if (onLogout) {
       onLogout();
     }
@@ -214,36 +201,7 @@ function UserDashboard({ onLogout }) {
       
       {activeTab === 'orders' && <OrderHistory />}
 
-      {activeTab === 'account' && (
-        <div style={{ padding: '20px', border: '1px solid #ddd', borderRadius: '5px' }}>
-          <h3>Account Management</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxWidth: '300px' }}>
-            <button 
-              onClick={fetchUserData} 
-              style={{ padding: '10px', backgroundColor: '#17a2b8', color: 'white', border: 'none', borderRadius: '4px' }}
-            >
-              Test User Access
-            </button>
-            <button 
-              style={{ padding: '10px', backgroundColor: '#6c757d', color: 'white', border: 'none', borderRadius: '4px' }}
-            >
-              Update Profile
-            </button>
-            <button 
-              onClick={handleLogout} 
-              style={{ padding: '10px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px' }}
-            >
-              Logout
-            </button>
-          </div>
-        </div>
-      )}
-
-      {message && (
-        <div style={{ marginTop: '20px', padding: '15px', backgroundColor: '#f8f9fa', border: '1px solid #ddd', borderRadius: '4px' }}>
-          <p>{message}</p>
-        </div>
-      )}
+      {activeTab === 'account' && <AccountPanel onLogout={handleLogout} />}
     </div>
   );
 }

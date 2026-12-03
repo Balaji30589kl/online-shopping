@@ -1,40 +1,20 @@
-import React, { useState, useEffect } from 'react';
-import axios from 'axios';
-import { getAuthHeader } from './authUtils';
+import { useState, useEffect } from 'react';
+import api, { getErrorMessage } from './api';
+import { formatPrice, formatDate, handleImageError, PLACEHOLDER_IMG } from './format';
 
 function OrderHistory() {
   const [orders, setOrders] = useState([]);
-  const [orderItems, setOrderItems] = useState({});
-  const [products, setProducts] = useState({});
   const [loading, setLoading] = useState(false);
   const [expandedOrders, setExpandedOrders] = useState(new Set());
 
+  // Each order already contains its items (name/price snapshot), so one request is enough.
   const fetchOrders = async () => {
     setLoading(true);
     try {
-      // SAFE-FIX: Replaced hardcoded userId=1 with dynamic userId from localStorage.
-      const userId = (() => {
-        const id = localStorage.getItem("userId");
-        if (!id) {
-          console.warn("SAFE-FIX WARNING: userId is missing in localStorage. Backend needs to send userId in login response.");
-          return null;
-        }
-        return parseInt(id, 10);
-      })();
-
-      if (!userId) {
-        setLoading(false);
-        return;
-      }
-
-      // Get orders for userId
-      const response = await axios.get(`http://localhost:8081/api/orders/user/${userId}`, {
-        headers: getAuthHeader()
-      });
-      setOrders(response.data);
+      const { data } = await api.get('/orders/my');
+      setOrders(data);
     } catch (error) {
-      console.error('Error fetching orders:', error);
-      alert('Failed to fetch orders');
+      alert(getErrorMessage(error, 'Failed to fetch orders'));
     } finally {
       setLoading(false);
     }
@@ -44,56 +24,25 @@ function OrderHistory() {
     fetchOrders();
   }, []);
 
-  const toggleOrderDetails = async (orderId) => {
-    const newExpanded = new Set(expandedOrders);
-    
-    if (newExpanded.has(orderId)) {
-      newExpanded.delete(orderId);
+  const toggleOrderDetails = (orderId) => {
+    const next = new Set(expandedOrders);
+    if (next.has(orderId)) {
+      next.delete(orderId);
     } else {
-      newExpanded.add(orderId);
-      
-      // Fetch order items if not already loaded
-      if (!orderItems[orderId]) {
-        try {
-          const itemsResponse = await axios.get(
-            `http://localhost:8081/api/orders/${orderId}/items`,
-            { headers: getAuthHeader() }
-          );
-          
-          const items = itemsResponse.data;
-          setOrderItems(prev => ({ ...prev, [orderId]: items }));
-
-          // Fetch product details for each item
-          const productPromises = items.map(item =>
-            axios.get(`http://localhost:8081/api/products/${item.productId}`, {
-              headers: getAuthHeader()
-            })
-          );
-          
-          const productResponses = await Promise.all(productPromises);
-          const productsMap = { ...products };
-          productResponses.forEach(res => {
-            productsMap[res.data.id] = res.data;
-          });
-          setProducts(productsMap);
-
-        } catch (error) {
-          console.error('Error fetching order items:', error);
-        }
-      }
+      next.add(orderId);
     }
-    
-    setExpandedOrders(newExpanded);
+    setExpandedOrders(next);
   };
 
-  const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
+  const handleCancel = async (e, orderId) => {
+    e.stopPropagation(); // don't toggle the card
+    if (!window.confirm(`Cancel order #${orderId}? The items will be returned to stock.`)) return;
+    try {
+      const { data } = await api.put(`/orders/${orderId}/cancel`);
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? data : o)));
+    } catch (error) {
+      alert(getErrorMessage(error, 'Failed to cancel order'));
+    }
   };
 
   const getStatusColor = (status) => {
@@ -239,7 +188,7 @@ function OrderHistory() {
                     Order Total
                   </div>
                   <div style={{ fontSize: '28px', fontWeight: '700', color: '#198754', lineHeight: '1' }}>
-                    ${Number(order.totalAmount).toFixed(2)}
+                    {formatPrice(order.totalAmount)}
                   </div>
                 </div>
               </div>
@@ -257,11 +206,29 @@ function OrderHistory() {
               }}>
                 <span>{expandedOrders.has(order.id) ? '▼' : '▶'}</span>
                 <span>{expandedOrders.has(order.id) ? 'Hide Order Details' : 'Show Order Details'}</span>
+                {order.cancellable && (
+                  <button
+                    onClick={(e) => handleCancel(e, order.id)}
+                    style={{
+                      marginLeft: 'auto',
+                      padding: '8px 16px',
+                      backgroundColor: 'white',
+                      color: '#dc3545',
+                      border: '2px solid #dc3545',
+                      borderRadius: '8px',
+                      fontSize: '13px',
+                      fontWeight: '600',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Cancel Order
+                  </button>
+                )}
               </div>
             </div>
 
             {/* Order Items (Expanded) */}
-            {expandedOrders.has(order.id) && orderItems[order.id] && (
+            {expandedOrders.has(order.id) && (
               <div style={{ padding: '24px', backgroundColor: '#fafbfc' }}>
                 <h4 style={{ 
                   marginTop: 0, 
@@ -273,9 +240,8 @@ function OrderHistory() {
                   letterSpacing: '0.5px'
                 }}>Order Items</h4>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  {orderItems[order.id].map(item => {
-                    const product = products[item.productId];
-                    if (!product) return null;
+                  {order.items.map(item => {
+                    const product = item; // name/imageUrl are part of the order line
 
                     return (
                       <div
@@ -298,7 +264,7 @@ function OrderHistory() {
                         }}
                       >
                         <img
-                          src={product.imageUrl || 'https://via.placeholder.com/90'}
+                          src={product.imageUrl || PLACEHOLDER_IMG}
                           alt={product.name}
                           style={{ 
                             width: '90px', 
@@ -308,7 +274,7 @@ function OrderHistory() {
                             border: '1px solid #e9ecef',
                             flexShrink: 0
                           }}
-                          onError={(e) => { e.target.src = 'https://via.placeholder.com/90'; }}
+                          onError={handleImageError}
                         />
                         
                         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -335,7 +301,7 @@ function OrderHistory() {
                               fontSize: '13px'
                             }}>Qty: {item.quantity}</span>
                             <span style={{ color: '#198754', fontWeight: '600' }}>
-                              ${Number(item.price).toFixed(2)} each
+                              {formatPrice(item.price)} each
                             </span>
                           </p>
                         </div>
@@ -351,7 +317,7 @@ function OrderHistory() {
                             Item Total
                           </div>
                           <div style={{ fontSize: '20px', fontWeight: '700', color: '#1a1a1a' }}>
-                            ${(Number(item.price) * Number(item.quantity)).toFixed(2)}
+                            {formatPrice(item.subtotal)}
                           </div>
                         </div>
                       </div>

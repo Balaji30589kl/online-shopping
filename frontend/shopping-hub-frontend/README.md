@@ -1,12 +1,21 @@
-# React + Vite
+# ShoppingHub — Front End
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 + Vite single-page application for ShoppingHub.
 
-Currently, two official plugins are available:
+See the [main README](../../README.md) for the full setup, and
+[docs/PROJECT_DOCUMENTATION.md](../../docs/PROJECT_DOCUMENTATION.md#10-front-end-design) for the front-end design.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+```bash
+npm install
+cp .env.example .env   # optional: VITE_API_URL (default http://localhost:8081/api)
+npm run dev            # http://localhost:5173  (the backend must be running)
+npm run lint
+npm run build          # production build in dist/
+```
 
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+| File | Purpose |
+|------|---------|
+| `src/api.js` | Axios instance: base URL, JWT interceptor, global 401 handling, error messages |
+| `src/authUtils.js` | Token storage and expiry check |
+| `src/format.js` | ₹ prices, dates, offline image placeholder |
+| `src/*Dashboard.jsx` | One dashboard per role (customer, seller, admin) |

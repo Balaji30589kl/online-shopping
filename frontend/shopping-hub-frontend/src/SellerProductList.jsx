@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import axios from 'axios';
-import { getAuthHeader } from './authUtils';
+import { useState, useEffect } from 'react';
+import api, { getErrorMessage } from './api';
+import { formatPrice, handleImageError } from './format';
 import ProductForm from './ProductForm';
 
 function SellerProductList() {
@@ -10,33 +10,14 @@ function SellerProductList() {
   const [loading, setLoading] = useState(false);
 
   // Fetch seller's products on component load
+  // The backend returns only the products owned by the logged-in seller.
   const fetchProducts = async () => {
     setLoading(true);
     try {
-      // SAFE-FIX: Replaced hardcoded userId=1 with dynamic userId from localStorage.
-      const userId = (() => {
-        const id = localStorage.getItem("userId");
-        if (!id) {
-          console.warn("SAFE-FIX WARNING: userId is missing in localStorage. Backend needs to send userId in login response.");
-          return null;
-        }
-        return parseInt(id, 10);
-      })();
-
-      if (!userId) {
-        setLoading(false);
-        return;
-      }
-
-      // Fetch seller's products
-      const response = await axios.get(
-        `http://localhost:8081/api/products/seller/${userId}`,
-        { headers: getAuthHeader() }
-      );
+      const response = await api.get('/products/mine');
       setProducts(response.data);
     } catch (error) {
-      console.error('Error fetching products:', error);
-      alert('Failed to fetch products');
+      alert(getErrorMessage(error, 'Failed to fetch products'));
     } finally {
       setLoading(false);
     }
@@ -62,14 +43,11 @@ function SellerProductList() {
     }
 
     try {
-      await axios.delete(`http://localhost:8081/api/products/${productId}`, {
-        headers: getAuthHeader(),
-      });
+      await api.delete(`/products/${productId}`);
       alert('Product deleted successfully!');
       fetchProducts(); // Refresh the list
     } catch (error) {
-      console.error('Error deleting product:', error);
-      alert('Failed to delete product');
+      alert(getErrorMessage(error, 'Failed to delete product'));
     }
   };
 
@@ -269,7 +247,7 @@ function SellerProductList() {
                             borderRadius: '8px',
                             border: '1px solid #e9ecef'
                           }}
-                          onError={(e) => { e.target.src = 'https://via.placeholder.com/60'; }}
+                          onError={handleImageError}
                         />
                       ) : (
                         <div style={{ 
@@ -310,7 +288,7 @@ function SellerProductList() {
                     </td>
                     <td style={{ padding: '16px 20px' }}>
                       <span style={{ fontWeight: '600', fontSize: '16px', color: '#198754' }}>
-                        ${product.price}
+                        {formatPrice(product.price)}
                       </span>
                     </td>
                     <td style={{ padding: '16px 20px' }}>
